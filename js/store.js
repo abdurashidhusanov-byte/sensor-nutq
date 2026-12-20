@@ -8,7 +8,7 @@
     settings: {
       visual: true, audio: true, vibration: true, vibStrength: 2,
       reducedMotion: false, volume: 0.6, recognition: true,
-      breakEvery: 0, micGain: 1, voiceHelp: true, autoSay: true
+      breakEvery: 0, micGain: 1, voiceHelp: true, autoSay: true, realVoice: true
     },
     profiles: {},          // childId -> {answers:[], date, result}
     diagnostics: {},       // childId -> [{id,date,label,scores:{soundId:{iso,word}}}]

@@ -640,6 +640,8 @@
 </div>
       <div class="card"><h2>🗣️ ${T('Dastur ovozi', 'Голос программы')}</h2>
         ${sw('voiceHelp', '💬 ' + T('Ovozli yordamchi', 'Голосовой помощник'), T("To'g'ri javobda maqtaydi, xatoda dalda beradi", 'Хвалит за верный ответ, подбадривает при ошибке'))}
+        ${sw('realVoice', '🎙️ ' + T("Haqiqiy o'zbekcha ovoz", 'Настоящий узбекский голос'), T("Oldindan yozilgan o'zbek ayol ovozi (telefon ovozi o'rniga)", 'Заранее записанный узбекский женский голос (вместо голоса телефона)'))}
+        <div class="row"><button class="btn ghost" id="dlUz">⬇️ ${T("O'zbekcha ovozni oflayn saqlash", 'Сохранить узбекский голос офлайн')}</button> <span id="dlUzR" class="small muted"></span></div>
         ${sw('autoSay', '🔊 ' + T("So'zni o'zi aytib berish", 'Произносить слово автоматически'), T("Har bir yangi so'z va mashqni ovoz chiqarib aytadi", 'Озвучивает каждое новое слово и упражнение'))}
         <p class="small">UZ: <b>${vName(vUz)}</b>${vUz && !/^uz/i.test(vUz.lang) ? ' – ' + T("telefonda o'zbek ovozi yo'q, eng yaqin ovoz ishlatiladi. Eng yaxshisi – «Namunalar» bo'limida so'zlarni o'z ovozingizda yozib qo'ying.", 'узбекского голоса нет, используется ближайший. Лучше всего – записать слова своим голосом в разделе «Образцы».') : ''}<br>RU: <b>${vName(vRu)}</b></p>
         <div class="row"><button class="btn sec" id="tUz">▶ ${T('Sinash', 'Проверить')} UZ</button><button class="btn sec" id="tRu">▶ ${T('Sinash', 'Проверить')} RU</button><button class="btn sec" id="tAn">🐄 ${T('Hayvon ovozi', 'Звук животного')}</button></div>
@@ -665,6 +667,7 @@
     $('#test').onclick = () => SN.fb.good();
     $('#tUz').onclick = async () => { if (!(await SN.audio.speak("Salom! Men Sensor-Nutqman. Qush, quyon, shaftoli.", 'uz-UZ'))) ui.toast(T('Ovoz topilmadi', 'Голос не найден')); };
     $('#tRu').onclick = async () => { if (!(await SN.audio.speak('Привет! Я Сенсор-Нутк. Шапка, рыба, санки.', 'ru-RU'))) ui.toast(T('Ovoz topilmadi', 'Голос не найден')); };
+    $('#dlUz').onclick = async () => { const r = $('#dlUzR'); try { const n = await SN.audio.preloadUz((i, t) => { r.textContent = `${i} / ${t}`; }); r.textContent = '✅ ' + n + ' ' + T('ta fayl saqlandi', 'файлов сохранено'); } catch (e) { r.textContent = e.message; } };
     $('#tAn').onclick = () => SN.sfx.play(SN.sfx.ids[Math.floor(Math.random() * SN.sfx.ids.length)]);
     SN.audio.voicesReady().then(() => { if (!vUz && SN.audio.findVoice('uz') && location.hash.includes('settings')) adult.settings(); });
   };
@@ -738,7 +741,7 @@
   function render() {
     navId++;
     if (cleanup) { try { cleanup(); } catch (e) {} cleanup = null; }
-    SN.fb.continuous(false); SN.tools.stopCam(); SN.face.stop(); if ('speechSynthesis' in window) speechSynthesis.cancel();
+    SN.fb.continuous(false); SN.tools.stopCam(); SN.face.stop(); SN.audio.stopVoice(); if ('speechSynthesis' in window) speechSynthesis.cancel();
     if (SN.audio.running) SN.audio.stop();
     ui.close();
     const parts = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);

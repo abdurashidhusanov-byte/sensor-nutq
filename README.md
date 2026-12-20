@@ -45,6 +45,10 @@
 - **ESP32 vibrotaktil bilakuzuk** (`firmware/`).
 
 ## Ishga tushirish
+Boshqa bulutga (Netlify, Cloudflare, Vercel, Firebase, Docker, oddiy hosting) joylash tartibi: **[JOYLASH.md](JOYLASH.md)**.
+
+O'zbekcha ovoz: `voice/uz/` papkasida oldindan yozilgan fayllar (MMS-TTS, notijorat litsenziya, qarang: `voice/LICENSE.md`).
+
 `python3 -m http.server 8080`, so'ng brauzerda `http://localhost:8080`. Saytda ishlashi uchun HTTPS shart (mikrofon va kamera shuni talab qiladi).
 
 Toza HTML, CSS va JS. Kutubxona ham, yig'ish (build) bosqichi ham yo'q. Ma'lumotlar faqat qurilmada saqlanadi.

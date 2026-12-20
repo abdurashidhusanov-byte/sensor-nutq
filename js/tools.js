@@ -148,14 +148,26 @@
     const ids = Object.keys(SN.GYM).filter(k => SN.GYM[k].type !== 'massage');
     let gi = 0;
     el.innerHTML = `<h1>🪞 ${T("Ko'zgu", 'Зеркало')}</h1>
-      <p class="muted">${T("Bola o'z og'zini ko'rib mashq qiladi. Kattalar yonida o'tirib namuna ko'rsatadi.", 'Ребёнок видит свой рот и повторяет упражнение за взрослым.')}</p>
-      <div style="position:relative"><video id="v" playsinline muted style="width:100%;border-radius:20px;transform:scaleX(-1);background:#000;max-height:60vh;object-fit:cover"></video>
-      <div id="ov" style="position:absolute;left:10px;right:10px;bottom:10px;background:rgba(255,255,255,.9);border-radius:14px;padding:10px;text-align:center"></div></div>
-      <div class="row" style="justify-content:center;margin-top:10px"><button class="btn sec" id="pv">⬅</button><button class="btn" id="nx">${T('Keyingi mashq', 'Следующее')} ➡</button></div>`;
-    const show = () => { const g = SN.GYM[ids[gi % ids.length]]; $('#ov', el).innerHTML = `<span style="font-size:2rem">${g.e}</span> <b>${SN.L(g.name)}</b><br><span class="small">${SN.L(g.text)}</span>`; };
-    $('#nx', el).onclick = () => { gi++; show(); }; $('#pv', el).onclick = () => { gi = (gi + ids.length - 1) % ids.length; show(); }; show();
-    try { await camera($('#v', el)); } catch (e) { camErr(el, e); }
-    return stopCam;
+      <p class="muted">${T("Bola o'z og'zini ko'rib mashq qiladi. «✅ Tekshirish» bosilsa, kamera mashq to'g'ri bajarilganini tekshiradi.", 'Ребёнок видит свой рот и повторяет упражнение. Кнопка «✅ Проверить» – камера проверит правильность.')}</p>
+      <div id="mbox"></div>
+      <div class="row" style="justify-content:center;margin-top:10px"><button class="btn sec" id="pv">⬅</button><button class="btn sun" id="ck">✅ ${T('Tekshirish', 'Проверить')}</button><button class="btn" id="nx">${T('Keyingi mashq', 'Следующее')} ➡</button></div>`;
+    const plain = async () => {
+      SN.face.stop();
+      const g = SN.GYM[ids[gi]];
+      $('#mbox', el).innerHTML = `<div style="position:relative"><video id="v" playsinline muted style="width:100%;border-radius:20px;transform:scaleX(-1);background:#000;max-height:60vh;object-fit:cover"></video>
+        <div id="ov" style="position:absolute;left:10px;right:10px;bottom:10px;background:rgba(255,255,255,.92);border-radius:14px;padding:10px;text-align:center"><span style="font-size:2rem">${g.e}</span> <b>${SN.L(g.name)}</b><br><span class="small">${SN.L(g.text)}</span></div></div>`;
+      $('#ck', el).disabled = !SN.face.has(ids[gi]);
+      if (SN.store.db.settings.autoSay) { const c = SN.store.child(), l = (c && c.lang) || SN.lang(); SN.audio.speak((g.name[l] || SN.L(g.name)) + '. ' + (g.text[l] || SN.L(g.text)), l === 'ru' ? 'ru-RU' : 'uz-UZ', 0.9); }
+      try { await camera($('#v', el)); } catch (e) { camErr(el, e); }
+    };
+    $('#nx', el).onclick = () => { gi = (gi + 1) % ids.length; stopCam(); plain(); };
+    $('#pv', el).onclick = () => { gi = (gi + ids.length - 1) % ids.length; stopCam(); plain(); };
+    $('#ck', el).onclick = () => {
+      stopCam(); const g = SN.GYM[ids[gi]];
+      SN.face.exercise($('#mbox', el), ids[gi], Math.max(3, Math.round(g.sec * 0.6)), ok => { if (ok) { SN.fb.good(); SN.store.addStars(1); SN.ui.refresh(); setTimeout(plain, 600); } });
+    };
+    await plain();
+    return () => { stopCam(); SN.face.stop(); };
   }
 
   /* ---- 7. Harakat o'yini (kamera, harakatni aniqlash) ---- */

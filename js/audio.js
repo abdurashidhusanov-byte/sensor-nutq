@@ -171,7 +171,49 @@
   function findVoice(lang) { const r = plan(lang); return r ? r.v : null; }
 
   const idle = () => new Promise(res => { const t0 = Date.now(); const h = setInterval(() => { if (!speechSynthesis.speaking || Date.now() - t0 > 3500) { clearInterval(h); res(); } }, 100); });
+  // Oldindan yozib olingan haqiqiy o'zbekcha ovoz (voice/uz/*.mp3, index.json)
+  let uzIdx = null, uzIdxP = null, cur = null;
+  const vnorm = s => String(s).toLowerCase().replace(/[ʻʼ‘’`´]/g, "'").replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  function uzIndex() {
+    if (uzIdx) return Promise.resolve(uzIdx);
+    if (!uzIdxP) uzIdxP = fetch('voice/uz/index.json').then(r => r.ok ? r.json() : {}).catch(() => ({})).then(j => (uzIdx = j));
+    return uzIdxP;
+  }
+  function stopVoice() { if (cur) { try { cur.pause(); } catch (e) {} cur = null; } }
+  function playUrl(url) {
+    session('playback');
+    return new Promise(res => {
+      stopVoice(); const a = new Audio(url); cur = a;
+      let done = false; const fin = ok => { if (!done) { done = true; clearTimeout(h); if (cur === a) cur = null; res(ok); } };
+      let h = setTimeout(() => fin(true), 15000);
+      a.volume = Math.max(0.3, SN.store.db.settings.volume); a.onended = () => fin(true); a.onerror = () => fin(false);
+      a.play().catch(() => fin(false));
+    });
+  }
+  async function realUz(text, queue) {
+    if (SN.store.db.settings.realVoice === false) return false;
+    const idx = await uzIndex(), f = idx[vnorm(text)];
+    if (!f) return false;
+    if (queue && cur) await new Promise(r => { const h = setInterval(() => { if (!cur) { clearInterval(h); r(); } }, 100); setTimeout(() => { clearInterval(h); r(); }, 5000); });
+    try { if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch (e) {}
+    return playUrl('voice/uz/' + f);
+  }
+  function hasRealUz(text) { return !!(uzIdx && uzIdx[vnorm(text)]); }
+  async function preloadUz(onProg) {
+    const idx = await uzIndex(), files = [...new Set(Object.values(idx))];
+    let n = 0; const c = 'caches' in window ? await caches.open('sensor-nutq-voice') : null;
+    for (const f of files) {
+      try { const u = 'voice/uz/' + f; if (c && !(await c.match(u))) await c.add(u); } catch (e) {}
+      n++; if (onProg) onProg(n, files.length);
+    }
+    return files.length;
+  }
+
   function speak(text, lang, rate = 0.85, queue = false) {
+    if (/^uz/i.test(lang || '')) return realUz(text, queue).then(ok => ok || speakTts(text, lang, rate, queue));
+    return speakTts(text, lang, rate, queue);
+  }
+  function speakTts(text, lang, rate = 0.85, queue = false) {
     return voicesReady().then(async () => {
       if (queue && 'speechSynthesis' in window && speechSynthesis.speaking) await idle();
       const pl = plan(lang);
@@ -308,7 +350,8 @@
   }
 
   SN.audio = {
-    findVoice, speak, say, helper, playBlob, capture, listen, session, voicesReady,
+    findVoice, speak, speakTts, say, helper, playBlob, capture, listen, session, voicesReady,
+    uzIndex, hasRealUz, preloadUz, stopVoice,
     start, stop, calibrate, tone, hasSample, record, recognize, recognitionAvailable,
     on(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     get running() { return running; },
