@@ -1,5 +1,5 @@
 /* Oflayn kesh: barcha fayllar birinchi ochilishda saqlanadi */
-const CACHE = 'sensor-nutq-v2';
+const CACHE = 'sensor-nutq-v3';
 const FILES = ['./', 'index.html', 'manifest.json', 'css/style.css', 'js/i18n.js', 'js/data.js', 'js/data_ru.js', 'js/common.js', 'js/store.js', 'js/audio.js',
   'js/feedback.js', 'js/games.js', 'js/tools.js', 'js/lexicon.js', 'js/app.js', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });

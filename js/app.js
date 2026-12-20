@@ -25,7 +25,9 @@
 
   function refreshTop() {
     const c = st.child();
-    $('#starCount').textContent = '⭐ ' + (c ? (st.db.stars[c.id] || 0) : 0);
+    const sc = $('#starCount'), nv = '⭐ ' + (c ? (st.db.stars[c.id] || 0) : 0);
+    if (sc.textContent !== nv) { sc.textContent = nv; sc.classList.remove('bump'); void sc.offsetWidth; sc.classList.add('bump'); }
+    $('#brandSub').textContent = T('Multisensor logopediya', 'Мультисенсорная логопедия');
     $('#bandDot').classList.toggle('on', SN.fb.bandConnected);
     $('#btnLang').textContent = SN.lang() === 'ru' ? 'RU' : 'UZ';
     document.body.classList.toggle('reduced', !!st.db.settings.reducedMotion);
@@ -103,18 +105,40 @@
     if (!c) return welcome();
     const prog = programFor(c);
     const others = Object.keys(SN.MODULES).filter(k => !prog.includes(k) && SN.MODULES[k].minAge <= age().n);
+    const stars = st.db.stars[c.id] || 0, stk = (st.db.stickers[c.id] || []).length;
+    const today = new Date().toISOString().slice(0, 10);
+    const done = (st.db.attempts[c.id] || []).filter(a => (a.t || '').slice(0, 10) === today).length;
+    const first = SN.MODULES[prog[0]];
+    const hour = new Date().getHours();
+    const hi = hour < 12 ? T('Xayrli tong', 'Доброе утро') : hour < 18 ? T('Salom', 'Привет') : T('Xayrli kech', 'Добрый вечер');
     app.innerHTML = `
-      <div class="row" style="justify-content:space-between">
-        <h1>${c.avatar} ${T('Salom', 'Привет')}, ${esc(c.name)}!</h1>
-        ${st.db.children.length > 1 ? `<button class="btn sec" id="switch">👥 ${T('Boshqa bola', 'Другой ребёнок')}</button>` : ''}
+      <section class="hero">
+        <div class="hero-txt">
+          <span class="kicker">✨ ${L(age().label)} · ${c.lang === 'ru' ? 'Русский' : "O'zbek tili"}</span>
+          <h1>${hi}, <span class="swoosh">${esc(c.name)}</span>!</h1>
+          <p>${(c.disorders || []).length ? T('Bugungi dastur', 'Программа на сегодня') + ': ' + c.disorders.map(d => L(SN.DISORDERS[d].t)).join(', ') + '.' : T("Bugun ham o'ynab, gapirishni o'rganamiz!", 'Сегодня снова играем и учимся говорить!')}</p>
+          <div class="row">
+            <button class="btn sun big" data-go="${first.go}">${first.e} ${T('Boshlaymiz', 'Начинаем')} <span class="arr">→</span></button>
+            ${st.db.children.length > 1 ? `<button class="btn ghost" id="switch">👥 ${T('Boshqa bola', 'Другой ребёнок')}</button>` : ''}
+          </div>
+        </div>
+        <div class="hero-art" aria-hidden="true">
+          <div class="ring"></div><div class="orb-shadow"></div><div class="orb"><span class="av">${c.avatar}</span></div>
+          <span class="fl f1">🔤</span><span class="fl f2">⭐</span><span class="fl f3">🎈</span><span class="fl f4">🎵</span>
+        </div>
+        <span class="shape s1"></span><span class="shape s2"></span><span class="shape s3"></span>
+      </section>
+      <div class="stats">
+        <button class="stat" data-go="#/stickers"><span class="si">⭐</span><div><b>${stars}</b><span>${T('yulduz', 'звёзд')}</span></div></button>
+        <button class="stat" data-go="#/stickers"><span class="si">🏆</span><div><b>${stk}</b><span>${T('stiker', 'наклеек')}</span></div></button>
+        <div class="stat"><span class="si">🎯</span><div><b>${done}</b><span>${T('bugun mashq', 'упражнений сегодня')}</span></div></div>
       </div>
-      <p class="muted small">${L(age().label)} · ${c.lang === 'ru' ? 'Русский' : "O'zbek tili"}${(c.disorders || []).length ? ' · ' + c.disorders.map(d => L(SN.DISORDERS[d].t)).join(', ') : ''}</p>
-      <h2>⭐ ${T('Mening dasturim', 'Моя программа')}</h2>
+      <div class="sec-h"><h2>⭐ ${T('Mening dasturim', 'Моя программа')}</h2><button class="link" data-go="#/tools">🧰 ${T('Tanaffus', 'Перерыв')} →</button></div>
       <div class="grid big">${prog.map(k => tile(SN.MODULES[k])).join('')}</div>
-      ${others.length ? `<details style="margin-top:16px"><summary class="btn sec">${T("Boshqa bo'limlar", 'Другие разделы')}</summary><div class="grid" style="margin-top:12px">${others.map(k => tile(SN.MODULES[k])).join('')}
-        <button class="tile" data-go="#/stickers"><span class="e">🏆</span><span class="t">${T('Mukofotlarim', 'Мои награды')}</span></button></div></details>` : ''}
-      ${!st.db.profiles[c.id] ? `<div class="card" style="margin-top:16px"><b>👨‍👩‍👧 ${T('Kattalar uchun', 'Для взрослых')}:</b> ${T("bolaning sensor profilini to'ldiring – dastur javob turini (ko'rish, ovoz, tebranish) bolaga moslaydi.", 'заполните сенсорный профиль ребёнка – программа подстроит каналы подкрепления (зрение, звук, вибрация).')}
-        <div style="margin-top:10px"><button class="btn" data-go="#/adult/profile">${T("Sensor profilni to'ldirish", 'Заполнить сенсорный профиль')}</button></div></div>` : ''}`;
+      ${others.length ? `<div class="sec-h"><h2>🧭 ${T("Boshqa bo'limlar", 'Другие разделы')}</h2></div><div class="grid">${others.map(k => tile(SN.MODULES[k])).join('')}
+        <button class="tile" data-go="#/stickers"><span class="e">🏆</span><span class="t">${T('Mukofotlarim', 'Мои награды')}</span></button></div>` : ''}
+      ${!st.db.profiles[c.id] ? `<div class="card note" style="margin-top:20px"><span class="ni">🧩</span><div><b>${T('Kattalar uchun', 'Для взрослых')}:</b> ${T("bolaning sensor profilini to'ldiring – dastur javob turini (ko'rish, ovoz, tebranish) bolaga moslaydi.", 'заполните сенсорный профиль ребёнка – программа подстроит каналы подкрепления (зрение, звук, вибрация).')}
+        <div style="margin-top:10px"><button class="btn" data-go="#/adult/profile">${T("Sensor profilni to'ldirish", 'Заполнить сенсорный профиль')} <span class="arr">→</span></button></div></div></div>` : ''}`;
     app.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
     const sw = $('#switch'); if (sw) sw.onclick = pickChild;
   };
@@ -126,13 +150,31 @@
   }
 
   function welcome() {
-    app.innerHTML = `<div class="card stage">
-      <div class="big-emoji">🗣️✨</div>
-      <h1>${T("Sensor-Nutq'ga xush kelibsiz!", 'Добро пожаловать в Sensor-Nutq!')}</h1>
-      <p>${T("O'zbek va rus tilida so'zlashuvchi bolalar uchun nutqni rivojlantiruvchi multisensor dastur. Bola tovushlarni <b>ko'rib</b>, <b>eshitib</b> va <b>tebranish orqali his qilib</b> o'rganadi.", 'Мультисенсорная программа развития речи для детей, говорящих на узбекском и русском. Ребёнок учится, <b>видя</b>, <b>слыша</b> и <b>ощущая</b> звуки через вибрацию.')}</p>
-      <p class="muted">${T("Internetsiz ishlaydi. Ma'lumotlar faqat shu qurilmada saqlanadi.", 'Работает без интернета. Данные хранятся только на этом устройстве.')}</p>
-      <div class="chips" style="justify-content:center;margin:10px 0"><button class="chip ${SN.lang() === 'uz' ? 'on' : ''}" data-l="uz">🇺🇿 O'zbekcha</button><button class="chip ${SN.lang() === 'ru' ? 'on' : ''}" data-l="ru">🇷🇺 Русский</button></div>
-      <button class="btn big" id="start">${T("Bolani qo'shish", 'Добавить ребёнка')} ➕</button></div>`;
+    app.innerHTML = `
+      <section class="hero welcome">
+        <div class="hero-txt">
+          <span class="kicker">🇺🇿 🇷🇺 ${T('2–9 yoshli bolalar uchun', 'для детей 2–9 лет')}</span>
+          <h1>${T('Bolangiz nutqini', 'Развиваем речь')} <span class="swoosh">${T("o'yin orqali", 'через игру')}</span> ${T('rivojlantiramiz', 'вашего ребёнка')}</h1>
+          <ul class="checks">
+            <li>${T("Ko'rib, eshitib va tebranish orqali his qilib o'rganadi", 'Учится, видя, слыша и ощущая звуки через вибрацию')}</li>
+            <li>${T("Dislaliya, dizartriya, duduqlanish, alaliya, afaziya", 'Дислалия, дизартрия, заикание, алалия, афазия')}</li>
+            <li>${T("Internetsiz ishlaydi, ma'lumotlar qurilmada qoladi", 'Работает без интернета, данные остаются на устройстве')}</li>
+          </ul>
+          <div class="chips" style="margin-bottom:16px"><button class="chip ${SN.lang() === 'uz' ? 'on' : ''}" data-l="uz">🇺🇿 O'zbekcha</button><button class="chip ${SN.lang() === 'ru' ? 'on' : ''}" data-l="ru">🇷🇺 Русский</button></div>
+          <button class="btn sun big" id="start">${T("Bolani qo'shish", 'Добавить ребёнка')} <span class="arr">→</span></button>
+        </div>
+        <div class="hero-art" aria-hidden="true">
+          <div class="ring"></div><div class="orb-shadow"></div><div class="orb"><span class="av">🗣️</span></div>
+          <span class="fl f1">👂</span><span class="fl f2">⭐</span><span class="fl f3">🎈</span><span class="fl f4">📳</span>
+        </div>
+        <span class="shape s1"></span><span class="shape s2"></span><span class="shape s3"></span>
+      </section>
+      <div class="feat">
+        <div class="card"><div class="fi">🎮</div><b>${T('Biofeedback o\'yinlari', 'Игры с биообратной связью')}</b><p>${T('Mikrofon bolaning nafasi va ovoziga javob beradi', 'Микрофон реагирует на дыхание и голос ребёнка')}</p></div>
+        <div class="card"><div class="fi">🔤</div><b>${T('Ikki tilda', 'На двух языках')}</b><p>${T("O'zbek tilida 13, rus tilida 12 tovush", '13 узбекских и 12 русских звуков')}</p></div>
+        <div class="card"><div class="fi">🧸</div><b>${T('Yoshga mos', 'По возрасту')}</b><p>${T('2–3, 3–5, 5–7 va 7–9 yosh guruhlari', 'Группы 2–3, 3–5, 5–7 и 7–9 лет')}</p></div>
+        <div class="card"><div class="fi">📈</div><b>${T('Logoped uchun', 'Для логопеда')}</b><p>${T('Diagnostika, natijalar va hisobot', 'Диагностика, результаты и отчёты')}</p></div>
+      </div>`;
     app.querySelectorAll('[data-l]').forEach(b => b.onclick = () => { SN.setLang(b.dataset.l); render(); });
     $('#start').onclick = () => childForm();
   }
@@ -631,6 +673,29 @@
       <div class="card"><h2>${T("Telefonga o'rnatish", 'Установка на телефон')}</h2><p>Android (Chrome): ⋮ → «${T("Bosh ekranga qo'shish", 'Добавить на главный экран')}». iPhone (Safari): ⬆️ → «На экран Домой».</p></div>
       <div class="card"><p class="small">${T("Dastur logopedni almashtirmaydi. Sensor profil – skrining, tashxis emas. Ovoz tahlili taxminiy. Massaj faqat mutaxassis tavsiyasi bilan.", 'Программа не заменяет логопеда. Сенсорный профиль – скрининг, не диагноз. Анализ голоса приблизительный. Массаж – только по рекомендации специалиста.')}</p></div>`;
   };
+
+  /* ---------- Harakat: kartalarni ketma-ket chiqarish va 3D egilish ---------- */
+  const calm = () => !!st.db.settings.reducedMotion || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const stagger = root => root.querySelectorAll('.grid').forEach(g => [...g.children].forEach((el, i) => el.style.setProperty('--i', Math.min(i, 14))));
+  new MutationObserver(() => stagger(app)).observe(app, { childList: true, subtree: true });
+  new MutationObserver(() => stagger($('#modalBox'))).observe($('#modalBox'), { childList: true });
+  let tilted = null;
+  const untilt = () => { if (tilted) { tilted.style.setProperty('--rx', '0deg'); tilted.style.setProperty('--ry', '0deg'); tilted = null; } };
+  document.addEventListener('pointermove', e => {
+    if (e.pointerType !== 'mouse' || calm()) return;
+    const t = e.target.closest && e.target.closest('.tile');
+    if (t !== tilted) untilt();
+    if (!t) return;
+    const r = t.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+    t.style.setProperty('--ry', ((x - .5) * 16).toFixed(2) + 'deg'); t.style.setProperty('--rx', ((.5 - y) * 14).toFixed(2) + 'deg');
+    t.style.setProperty('--mx', (x * 100).toFixed(1) + '%'); t.style.setProperty('--my', (y * 100).toFixed(1) + '%');
+    tilted = t;
+  }, { passive: true });
+  document.addEventListener('pointerleave', untilt);
+  // Hero sahnasi: sichqoncha yoki telefon og'ishiga qarab parallaks
+  const parallax = (dx, dy) => { if (calm()) return; const art = $('.hero-art'); if (art) art.style.transform = `rotateY(${dx * 10}deg) rotateX(${-dy * 8}deg) translate3d(${dx * 8}px, ${dy * 6}px, 0)`; };
+  document.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') parallax(e.clientX / innerWidth - .5, e.clientY / innerHeight - .5); }, { passive: true });
+  window.addEventListener('deviceorientation', e => { if (e.gamma != null) parallax(Math.max(-1, Math.min(1, e.gamma / 30)) / 2, Math.max(-1, Math.min(1, (e.beta - 40) / 30)) / 2); });
 
   /* ---------- Router ---------- */
   function render() {
