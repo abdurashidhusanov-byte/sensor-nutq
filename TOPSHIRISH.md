@@ -130,7 +130,10 @@ Toza HTML, CSS va JavaScript. **Hech qanday kutubxona, `npm` yoki yig'ish (build
 | `js/data_ru.js` | **Rus nutq materiali**, xuddi shu tuzilishda. |
 | `js/common.js` | Ikki tilli umumiy ma'lumotlar: `SN.GYM` (gimnastika, mimika, massaj), `SN.BREAKS` (tanaffuslar), `SN.QUESTIONS` (sensor anketa), `SN.AGES` (yosh sozlamalari), `SN.MODULES` (bosh sahifa kartochkalari), `SN.DISORDERS` (nuqsonlar va dasturlari), `SN.LEXICON` (lug'at), `SN.STICKERS`. |
 | `js/store.js` | Ma'lumotlarni saqlash. Asosiy ma'lumot `localStorage` da (`sensor-nutq-db-v1` kaliti), ovoz yozuvlari IndexedDB'da. |
-| `js/audio.js` | Mikrofon tahlili (ovoz kuchi, ohang, spektr), nutqni tanish (Web Speech), ovoz chiqarish (TTS), yozib olish. |
+| `js/audio.js` | Mikrofon tahlili (ovoz kuchi, ohang, spektr), bolaning ovozini eshitish va yozib olish (`listen`, `capture`), nutqni tanish (Web Speech), gapirish (TTS). O'zbek ovozi bo'lmasa, turk ovozi (matn turk imlosiga o'giriladi) yoki rus ovozi (matn kirillga o'giriladi) ishlatiladi. |
+| `js/sfx.js` | Hayvon va narsalar ovozlari (mushuk, kuchuk, sigir, poyezd va boshqalar). Internetsiz, Web Audio bilan sintez qilinadi. |
+| `js/face.js` | Kamera bilan mashqni tekshirish (MediaPipe Face Landmarker). Tabassum, lab cho'zish, og'iz ochish, lunj, qosh va ko'zni taniydi. Qaysi mashq qaysi ifoda bilan tekshirilishi `CHECK` jadvalida. |
+| `vendor/mediapipe/` | Yuz tanish modeli va kutubxonasi (Apache 2.0 litsenziyasi, ~18 MB). Faqat kamera tekshiruvi yoqilganda yuklanadi. |
 | `js/feedback.js` | Sensor profil tahlili va tavsiyalar, tebranish, Bluetooth bilakuzuk. |
 | `js/games.js` | 7 ta biofeedback o'yini. |
 | `js/tools.js` | 9 ta tanaffus instrumenti (kamera ham shu yerda). |
@@ -164,7 +167,9 @@ Oxirida `ERR []` chiqsa, xato yo'q. Skrinshotlar `sinov/rasmlar/` ga saqlanadi.
 
 ## 5. Ma'lum cheklovlar
 
-- **O'zbekcha nutqni tanish** brauzerga bog'liq. Chrome'da ishlaydi, Safari va Firefox'da yo'q bo'lishi mumkin. Unda kattalar tugma bilan "to'g'ri / yana" deb baholaydi.
+- **O'zbekcha nutqni tanish** brauzerga bog'liq. Android Chrome'da ishlaydi, iPhone'da ishlamaydi. Unda dastur bolaning ovozini eshitib yozib oladi, bola o'z ovozini qayta eshitadi, bahoni kattalar beradi.
+- **Kamera tekshiruvi** labi, og'zi, lunji, qoshi va ko'zini aniq ko'radi. Tilning og'iz ichidagi holatini (masalan "kosacha") ko'ra olmaydi: u mashqlarda faqat og'iz ochiqligini tekshiradi, tilni kattalar tasdiqlaydi.
+- **Hayvon ovozlari** sintez qilingan, haqiqiy yozuv emas. Haqiqiy yozuvlar qo'shilsa yaxshi bo'ladi.
 - **O'zbekcha ovoz chiqarish (TTS)** telefonlarning ko'pida yo'q. Yechimi: kattalar bo'limi → *Namunalar* sahifasida logoped so'zlarni o'z ovozida yozib qo'yadi. Dastur shu yozuvni ishlatadi.
 - Ma'lumotlar **faqat shu qurilmada** saqlanadi, server yo'q. Boshqa qurilmaga o'tkazish uchun: kattalar bo'limi → *Ma'lumotlar* → JSON eksport/import.
 - Brauzer tarixi tozalansa, ma'lumotlar o'chadi. Muntazam eksport qilib turish kerak.

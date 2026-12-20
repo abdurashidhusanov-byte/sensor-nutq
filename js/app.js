@@ -269,6 +269,32 @@
   let sinceBreak = 0;
   const maybeBreak = then => { if (++sinceBreak < (st.db.settings.breakEvery || age().breakEvery)) return then(); sinceBreak = 0; sensorBreak(then); };
 
+  /* ---------- Mikrofon: bolani eshitish ----------
+     Nutqni tanish bo'lsa – so'zni tekshiradi; bo'lmasa (masalan iPhone'da o'zbekcha) – ovozni eshitib, yozib oladi,
+     bola o'z ovozini qayta eshitishi mumkin, bahoni kattalar beradi. */
+  async function micFlow(el, target, judge) {
+    const mic = $('#mic', el), out = $('#heard', el); if (!mic || !out) return;
+    mic.classList.add('listening'); mic.disabled = true;
+    out.innerHTML = `🎤 <b>${T('Tinglayapman... gapir!', 'Слушаю... говори!')}</b><div class="lvl"><i></i></div>`;
+    const my = navId;
+    const r = await SN.audio.listen(target, SN.C().code, age().asr, l => { const i = out.querySelector('.lvl i'); if (i) i.style.width = Math.round(l * 100) + '%'; });
+    if (my !== navId || !document.body.contains(out)) return;
+    mic.classList.remove('listening'); mic.disabled = false;
+    if (r.error === 'mic') { out.innerHTML = '⚠️ ' + T("Mikrofonga ruxsat berilmadi. Brauzer sozlamalarida mikrofonni yoqing (Telegram ichida emas, Safari yoki Chrome'da oching).", 'Нет доступа к микрофону. Разрешите микрофон в настройках браузера (откройте в Safari или Chrome, не внутри Telegram).'); return; }
+    if (!r.voice) { out.innerHTML = '🙉 ' + T("Ovoz eshitilmadi. Telefonga yaqinroq kelib, balandroq ayt.", 'Голос не услышан. Подойди ближе и скажи громче.'); return; }
+    if (r.mode === 'asr') {
+      out.innerHTML = `${T('Eshitildi', 'Услышано')}: «<b>${esc(r.heard)}</b>» · ${Math.round(r.score * 100)}%`;
+      if (r.ok) judge(true, 'asr', r.heard); else { SN.fb.tryAgain(); judge(false, 'asr', r.heard, true); }
+      return;
+    }
+    out.innerHTML = `✅ <b>${T('Eshitdim!', 'Услышал!')}</b> (${r.dur.toFixed(1)} ${T('soniya', 'сек')})
+      ${r.blob ? `<button class="btn sec" id="me" style="margin:6px">▶ ${T("O'zingni eshit", 'Послушай себя')}</button>` : ''}
+      <br><span class="small">${T("To'g'ri aytdimi? Kattalar ✅ yoki 🔁 tugmasini bossin.", 'Правильно ли сказал? Взрослый нажимает ✅ или 🔁.')}</span>`;
+    const me = out.querySelector('#me'); if (me) me.onclick = () => SN.audio.playBlob(r.blob);
+    SN.fb.burst && SN.fb.burst('try');
+  }
+  SN.ui.micFlow = (el, target, judge) => micFlow(el, target, judge);
+
   function itemRunner(el, s, items, step, next) {
     let i = 0, okCount = 0;
     const show = () => {
@@ -278,7 +304,7 @@
         $('#rep', el).onclick = () => { i = 0; okCount = 0; show(); }; $('#nx', el).onclick = next; return;
       }
       const it = items[i], key = `${clang()}:${s.id}:${it.w}`;
-      const asr = SN.audio.recognitionAvailable() && step !== 'syl';
+      const asr = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
       el.innerHTML = `<div class="card stage">
         <div class="progress"><i style="width:${i / items.length * 100}%"></i></div>
         <div class="big-emoji">${it.e}</div>
@@ -289,7 +315,7 @@
           ${asr ? `<button class="btn big" id="mic">🎤 ${T('Ayt', 'Скажи')}</button>` : ''}</div>
         <p id="heard" class="muted"></p>
         <div class="judge"><button class="btn ok big" id="ok">✅ ${T("To'g'ri", 'Верно')}</button><button class="btn warn big" id="no">🔁 ${T('Yana urin', 'Ещё раз')}</button></div>
-        <p class="small muted">${asr ? T('🎤 avtomatik tekshiradi (internet kerak, taxminiy). Yakuniy bahoni kattalar beradi.', '🎤 проверяет автоматически (нужен интернет, приблизительно). Итоговую оценку ставит взрослый.') : T("Bola aytadi, kattalar baho beradi.", 'Ребёнок говорит, взрослый оценивает.')}</p>
+        <p class="small muted">${T("🔊 – dastur aytib beradi, 🎤 – bola aytadi, dastur eshitadi. Yakuniy bahoni kattalar beradi.", '🔊 – программа произносит, 🎤 – ребёнок говорит, программа слушает. Итоговую оценку ставит взрослый.')}</p>
         <button class="btn ghost" id="skip">${T("O'tkazib yuborish", 'Пропустить')} ⏭</button></div>`;
       $('#hear', el).onclick = async () => { const r = await SN.audio.say(it.w, key, SN.C().code); if (r === false) ui.toast(T("Namuna yo'q – kattalar aytib bersin", 'Нет образца – произнесёт взрослый')); };
       const mark = (ok, mode, heard) => {
@@ -301,15 +327,8 @@
       $('#no', el).onclick = () => mark(false, 'adult');
       $('#skip', el).onclick = () => { i++; show(); };
       const mic = $('#mic', el);
-      if (mic) mic.onclick = async () => {
-        mic.classList.add('listening'); mic.disabled = true; $('#heard', el).textContent = T('Tinglayapman...', 'Слушаю...');
-        const r = await SN.audio.recognize(it.w, SN.C().code, age().asr);
-        mic.classList.remove('listening'); mic.disabled = false;
-        if (!r.supported) { $('#heard', el).textContent = T('Avtomatik tekshiruv mavjud emas.', 'Автопроверка недоступна.'); return; }
-        if (r.error) { $('#heard', el).textContent = T("Eshitilmadi. Yana urinib ko'ring yoki kattalar baho bersin.", 'Не расслышал. Попробуйте ещё или оценит взрослый.'); return; }
-        $('#heard', el).innerHTML = `${T('Eshitildi', 'Услышано')}: «<b>${esc(r.heard)}</b>» · ${Math.round(r.score * 100)}%`;
-        if (r.ok) mark(true, 'asr', r.heard); else { SN.fb.tryAgain(); st.addAttempt({ sound: s.id, item: it.w, ok: false, mode: 'asr', step, heard: r.heard }); }
-      };
+      if (mic) mic.onclick = () => micFlow(el, step === 'syl' ? null : it.w, (ok, mode, heard, missOnly) => missOnly ? st.addAttempt({ sound: s.id, item: it.w, ok: false, mode, step, heard }) : mark(ok, mode, heard));
+      if (st.db.settings.autoSay) setTimeout(() => { if (document.body.contains(el) && $('#hear', el)) SN.audio.say(it.w, key, SN.C().code, true); }, 450);
     };
     show();
   }
@@ -324,10 +343,17 @@
       el.innerHTML = `<div class="card stage"><div class="progress"><i style="width:${i / ids.length * 100}%"></i></div>
         <div class="big-emoji">${g.e}</div><h2>${L(g.name)}</h2><p style="font-size:1.15rem">${L(g.text)}</p>
         <div class="timer" id="tm">${sec}</div>
-        <div class="row" style="justify-content:center"><button class="btn big" id="go">▶ ${T('Boshlash', 'Начать')}</button><button class="btn sec" id="sk">${T('Keyingisi', 'Дальше')} ⏭</button><button class="btn ghost" id="mir">🪞</button></div>
+        <div class="row" style="justify-content:center"><button class="btn big" id="go">▶ ${T('Boshlash', 'Начать')}</button><button class="btn sec" id="sk">${T('Keyingisi', 'Дальше')} ⏭</button>${SN.face.has(ids[i]) ? `<button class="btn sun" id="cam">📷 ${T('Kamera tekshirsin', 'Камера проверит')}</button>` : `<button class="btn ghost" id="mir">🪞</button>`}</div><div id="camBox"></div>
         ${g.type === 'massage' ? `<p class="small" style="color:var(--warn)">⚠️ ${T("Massajni faqat kattalar, toza qo'l bilan bajaradi. Og'riq yoki qarshilik bo'lsa – to'xtating. Dizartriyada logoped/nevrolog tavsiyasi bilan.", 'Массаж выполняет только взрослый чистыми руками. При боли или сопротивлении – остановитесь. При дизартрии – по рекомендации логопеда/невролога.')}</p>` : `<p class="small muted">${T("Oyna oldida bajaring: bola o'z og'zini ko'rishi muhim.", 'Выполняйте перед зеркалом: ребёнку важно видеть свой рот.')}</p>`}</div>`;
       $('#sk', el).onclick = () => { i++; show(); };
-      $('#mir', el).onclick = () => go('#/tool/mirror');
+      const mir = $('#mir', el); if (mir) mir.onclick = () => go('#/tool/mirror');
+      const camB = $('#cam', el);
+      if (camB) camB.onclick = () => {
+        clearInterval(timer); camB.disabled = true; $('#go', el).disabled = true; $('#tm', el).hidden = true;
+        setTimeout(() => $('#camBox', el).scrollIntoView({ behavior: 'smooth', block: 'center' }), 300);
+        SN.face.exercise($('#camBox', el), ids[i], sec, ok => { if (!ok) return; SN.fb.good(); st.addStars(1); refreshTop(); setTimeout(() => { i++; show(); }, 400); });
+      };
+      if (st.db.settings.autoSay) setTimeout(() => { if (document.body.contains(el)) SN.audio.speak((g.name[clang()] || L(g.name)) + '. ' + (g.text[clang()] || L(g.text)), clang() === 'ru' ? 'ru-RU' : 'uz-UZ', 0.9, true); }, 350);
       $('#go', el).onclick = () => {
         let t = sec; $('#go', el).disabled = true;
         timer = setInterval(() => {
@@ -337,7 +363,7 @@
         }, 1000);
       };
     };
-    cleanup = () => clearInterval(timer);
+    cleanup = () => { clearInterval(timer); SN.face.stop(); };
     show();
   }
   routes['gym'] = (type = 'gym') => {
@@ -607,10 +633,17 @@
     const s = st.db.settings;
     const sw = (k, t, d) => `<div class="switch"><div><b>${t}</b><div class="small muted">${d}</div></div><input type="checkbox" data-k="${k}" ${s[k] ? 'checked' : ''}></div>`;
     const rg = (k, t, min, max, step, d) => `<div class="switch"><div><b>${t}</b>: <span id="v_${k}">${s[k]}</span><div class="small muted">${d}</div></div><input type="range" data-r="${k}" min="${min}" max="${max}" step="${step}" value="${s[k]}"></div>`;
-    const ttsUz = !!SN.audio.findVoice('uz'), ttsRu = !!SN.audio.findVoice('ru');
+    const vUz = SN.audio.findVoice('uz'), vRu = SN.audio.findVoice('ru');
+    const vName = v => v ? `${esc(v.name)} (${esc(v.lang)})` : '—';
     app.innerHTML = `<h1>⚙️ ${T('Sozlamalar', 'Настройки')}</h1>
       <div class="card"><h2>${T('Interfeys tili', 'Язык интерфейса')}</h2><div class="chips"><button class="chip ${SN.lang() === 'uz' ? 'on' : ''}" data-l="uz">O'zbekcha</button><button class="chip ${SN.lang() === 'ru' ? 'on' : ''}" data-l="ru">Русский</button></div>
-        <p class="small muted">${T('Brauzer ovozi (TTS)', 'Голос браузера (TTS)')}: UZ ${ttsUz ? '✅' : '—'} · RU ${ttsRu ? '✅' : '—'}</p></div>
+</div>
+      <div class="card"><h2>🗣️ ${T('Dastur ovozi', 'Голос программы')}</h2>
+        ${sw('voiceHelp', '💬 ' + T('Ovozli yordamchi', 'Голосовой помощник'), T("To'g'ri javobda maqtaydi, xatoda dalda beradi", 'Хвалит за верный ответ, подбадривает при ошибке'))}
+        ${sw('autoSay', '🔊 ' + T("So'zni o'zi aytib berish", 'Произносить слово автоматически'), T("Har bir yangi so'z va mashqni ovoz chiqarib aytadi", 'Озвучивает каждое новое слово и упражнение'))}
+        <p class="small">UZ: <b>${vName(vUz)}</b>${vUz && !/^uz/i.test(vUz.lang) ? ' – ' + T("telefonda o'zbek ovozi yo'q, eng yaqin ovoz ishlatiladi. Eng yaxshisi – «Namunalar» bo'limida so'zlarni o'z ovozingizda yozib qo'ying.", 'узбекского голоса нет, используется ближайший. Лучше всего – записать слова своим голосом в разделе «Образцы».') : ''}<br>RU: <b>${vName(vRu)}</b></p>
+        <div class="row"><button class="btn sec" id="tUz">▶ ${T('Sinash', 'Проверить')} UZ</button><button class="btn sec" id="tRu">▶ ${T('Sinash', 'Проверить')} RU</button><button class="btn sec" id="tAn">🐄 ${T('Hayvon ovozi', 'Звук животного')}</button></div>
+        <p class="small muted">📱 iPhone: ${T("ovoz chiqmasa, yon tomondagi ovozsiz rejim tugmasini o'chiring va ovoz balandligini oshiring.", 'если нет звука – выключите беззвучный режим (переключатель сбоку) и прибавьте громкость.')}</p></div>
       <div class="card"><h2>${T('Javob kanallari', 'Каналы подкрепления')}</h2>
         ${sw('visual', "👁 " + T("Ko'rish effektlari", 'Зрительные эффекты'), '')}
         ${sw('audio', '🔊 ' + T('Ovozli signallar', 'Звуковые сигналы'), '')}
@@ -630,6 +663,10 @@
     app.querySelectorAll('[data-r]').forEach(i => i.oninput = () => { s[i.dataset.r] = +i.value; $('#v_' + i.dataset.r).textContent = i.value; st.save(); });
     $('#cal').onclick = async () => { try { const n = await SN.audio.calibrate(); $('#calr').textContent = n.toFixed(4); } catch (e) { ui.toast(e.message); } };
     $('#test').onclick = () => SN.fb.good();
+    $('#tUz').onclick = async () => { if (!(await SN.audio.speak("Salom! Men Sensor-Nutqman. Qush, quyon, shaftoli.", 'uz-UZ'))) ui.toast(T('Ovoz topilmadi', 'Голос не найден')); };
+    $('#tRu').onclick = async () => { if (!(await SN.audio.speak('Привет! Я Сенсор-Нутк. Шапка, рыба, санки.', 'ru-RU'))) ui.toast(T('Ovoz topilmadi', 'Голос не найден')); };
+    $('#tAn').onclick = () => SN.sfx.play(SN.sfx.ids[Math.floor(Math.random() * SN.sfx.ids.length)]);
+    SN.audio.voicesReady().then(() => { if (!vUz && SN.audio.findVoice('uz') && location.hash.includes('settings')) adult.settings(); });
   };
 
   adult.band = () => {
@@ -701,7 +738,7 @@
   function render() {
     navId++;
     if (cleanup) { try { cleanup(); } catch (e) {} cleanup = null; }
-    SN.fb.continuous(false); SN.tools.stopCam();
+    SN.fb.continuous(false); SN.tools.stopCam(); SN.face.stop(); if ('speechSynthesis' in window) speechSynthesis.cancel();
     if (SN.audio.running) SN.audio.stop();
     ui.close();
     const parts = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);

@@ -99,11 +99,13 @@
     burst('good');
     SN.audio.tone([523, 659, 784, 1046], 0.12, 'triangle');
     vibrate('good');
+    setTimeout(() => SN.audio.helper('good'), 450);
   }
   function tryAgain() {
     burst('try');
     SN.audio.tone([392, 330], 0.15, 'sine');
     vibrate('try');
+    setTimeout(() => SN.audio.helper('try'), 350);
   }
   function tick() { SN.audio.tone([880], 0.05, 'sine'); vibrate('tick'); }
 

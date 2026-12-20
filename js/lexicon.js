@@ -19,8 +19,9 @@
   }
 
   // Ovoz bilan topshiriq berish: namuna yozuvi / TTS, bo'lmasa kattalarga matn
-  async function prompt(el, text, key) {
-    const r = await SN.audio.say(text, key, code());
+  async function prompt(el, text, key, sfx) {
+    if (sfx && !(key && await SN.rec.get(key))) { await SN.sfx.play(sfx); await new Promise(r => setTimeout(r, 250)); }
+    const r = await SN.audio.say(text, key, code(), !sfx);
     const p = $('#adultSay', el);
     if (r === false && p) p.innerHTML = `👨‍👩‍👧 ${T('Kattalar ayting', 'Взрослый говорит')}: «<b>${esc(text)}</b>»`;
   }
@@ -30,7 +31,7 @@
     let i = 0, ok = 0, sinceBreak = 0;
     const show = () => {
       if (i >= items.length) return finish(el, ok, items.length, () => { i = 0; ok = 0; items = shuffle(items); show(); });
-      const it = items[i]; const asr = SN.audio.recognitionAvailable() && it.answer;
+      const it = items[i]; const asr = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
       el.innerHTML = `<div class="card stage"><div class="progress"><i style="width:${i / items.length * 100}%"></i></div>
         ${render(it)}
         <div class="row" style="justify-content:center;margin-top:12px">
@@ -45,20 +46,14 @@
         if (good) { ok++; SN.fb.good(); SN.store.addStars(1); SN.ui.refresh(); setTimeout(() => { i++; if (++sinceBreak >= age().breakEvery) { sinceBreak = 0; SN.ui.sensorBreak(show); } else show(); }, 900); }
         else SN.fb.tryAgain();
       };
-      if (it.say) $('#hear', el).onclick = () => prompt(el, it.say, it.key);
+      if (it.say) $('#hear', el).onclick = () => prompt(el, it.say, it.key, it.sfx);
       if (it.reveal) $('#rv', el).onclick = () => { $('#heard', el).innerHTML = it.reveal; };
       $('#ok', el).onclick = () => mark(true, 'adult');
       $('#no', el).onclick = () => mark(false, 'adult');
       $('#skip', el).onclick = () => { i++; show(); };
       const mic = $('#mic', el);
-      if (mic) mic.onclick = async () => {
-        mic.classList.add('listening'); mic.disabled = true; $('#heard', el).textContent = T('Tinglayapman...', 'Слушаю...');
-        const r = await SN.audio.recognize(it.answer, code(), age().asr);
-        mic.classList.remove('listening'); mic.disabled = false;
-        if (!r.supported || r.error) { $('#heard', el).textContent = T('Eshitilmadi – kattalar baho bersin.', 'Не расслышал – оценит взрослый.'); return; }
-        $('#heard', el).innerHTML = `${T('Eshitildi', 'Услышано')}: «<b>${esc(r.heard)}</b>» · ${Math.round(r.score * 100)}%`;
-        if (r.ok) mark(true, 'asr'); else SN.fb.tryAgain();
-      };
+      if (mic) mic.onclick = () => SN.ui.micFlow(el, it.answer || null, (good, mode, heard, missOnly) => missOnly ? SN.store.addAttempt({ sound: module, item: it.answer, ok: false, mode, heard }) : mark(good, mode));
+      if (it.auto && SN.store.db.settings.autoSay) setTimeout(() => { if (document.body.contains(el)) prompt(el, it.say, it.key, it.sfx); }, 400);
     };
     show();
   }
@@ -97,7 +92,7 @@
 
   const M = {};
   M.imitation = el => {
-    const items = shuffle(SN.C().imitation).slice(0, age().items).map(x => ({ label: x.w, answer: null, say: x.w, key: lexKey(x.w) }));
+    const items = shuffle(SN.C().imitation).slice(0, age().items).map(x => ({ label: x.w, answer: null, say: x.w, key: lexKey(x.w), sfx: x.e, auto: true }));
     const C = SN.C().imitation;
     el.innerHTML = `<h1>🐮 ${T('Kim qanday gapiradi?', 'Кто как говорит?')}</h1><div id="st"></div>`;
     sayJudge($('#st', el), 'imitation', items, it => { const x = C.find(c => c.w === it.label); return `<div class="big-emoji">${x.e}</div><p>${esc(x.s)}</p><div class="big-word">${esc(x.w)}</div>`; });

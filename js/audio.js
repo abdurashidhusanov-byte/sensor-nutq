@@ -14,6 +14,7 @@
   async function start() {
     if (running) return true;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error(SN.T("Bu brauzer mikrofonni qo'llamaydi.", 'Браузер не поддерживает микрофон.'));
+    session('play-and-record');
     stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
     const c = ac();
     src = c.createMediaStreamSource(stream);
@@ -29,7 +30,7 @@
   function stop() {
     running = false; if (raf) cancelAnimationFrame(raf);
     if (stream) stream.getTracks().forEach(t => t.stop());
-    stream = null; src = null; analyser = null; listeners.clear();
+    stream = null; src = null; analyser = null; listeners.clear(); session('playback');
   }
 
   // Avtokorrelyatsiya orqali asosiy ton (bolalar: 150–600 Hz)
@@ -123,36 +124,95 @@
     });
   }
 
-  function findVoice(lang) {
-    if (!('speechSynthesis' in window)) return null;
-    const v = speechSynthesis.getVoices(); const p = (lang || 'uz').slice(0, 2);
-    return v.find(x => x.lang && x.lang.toLowerCase().startsWith(p)) || null;
-  }
-  if ('speechSynthesis' in window) { speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged = () => speechSynthesis.getVoices(); }
+  /* iPhone: ovozsiz rejim tugmasi Web Audio'ni o'chirib qo'ymasligi uchun audio sessiya turini belgilash */
+  function session(type) { try { if (navigator.audioSession) navigator.audioSession.type = type; } catch (e) {} }
 
-  async function say(text, key, lang) {
-    // 1) logoped/ota-ona yozib qo'ygan namuna, 2) brauzer TTS ovozi (shu tilda bo'lsa)
-    if (key) {
-      const blob = await SN.rec.get(key);
-      if (blob) {
-        return new Promise(res => {
-          const a = new Audio(URL.createObjectURL(blob));
-          a.volume = SN.store.db.settings.volume; a.onended = res; a.onerror = res;
-          a.play().catch(res);
-        });
-      }
-    }
-    const v = findVoice(lang);
-    if (v) {
-      return new Promise(res => {
-        const u = new SpeechSynthesisUtterance(text);
-        u.voice = v; u.lang = v.lang; u.rate = 0.8; u.volume = SN.store.db.settings.volume;
-        u.onend = res; u.onerror = res; speechSynthesis.cancel(); speechSynthesis.speak(u);
-        setTimeout(res, 8000);
-      });
-    }
-    return false; // namuna yo'q
+  /* ---- Gapirish (TTS) ----
+     Telefonlarda o'zbekcha ovoz deyarli yo'q. Shuning uchun: 1) o'zbek ovozi, 2) turk ovozi (o'zbek matni turk imlosiga
+     o'giriladi, talaffuzi yaqin), 3) rus ovozi (matn kirillga o'giriladi). Rus tili uchun to'g'ridan-to'g'ri rus ovozi. */
+  let voices = [], unlocked = false;
+  const loadVoices = () => { if ('speechSynthesis' in window) voices = speechSynthesis.getVoices() || []; return voices; };
+  function voicesReady() {
+    if (!('speechSynthesis' in window)) return Promise.resolve([]);
+    if (loadVoices().length) return Promise.resolve(voices);
+    return new Promise(res => {
+      const t = setTimeout(() => res(loadVoices()), 1500);
+      speechSynthesis.addEventListener('voiceschanged', () => { clearTimeout(t); res(loadVoices()); }, { once: true });
+    });
   }
+  if ('speechSynthesis' in window) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
+  const byLang = p => {
+    const m = voices.filter(x => x.lang && x.lang.toLowerCase().replace('_', '-').startsWith(p));
+    return m.find(x => x.localService && /female|milena|yelda|katya|google/i.test(x.name)) || m.find(x => x.localService) || m[0] || null;
+  };
+  const APO = /[ʻʼ’‘`´']/g;
+  function uzToTr(t) {
+    return t.replace(/o[ʻʼ’‘`´']/gi, m => m[0] === 'O' ? 'O' : 'o').replace(/g[ʻʼ’‘`´']/gi, m => m[0] === 'G' ? 'Ğ' : 'ğ')
+      .replace(/sh/g, 'ş').replace(/Sh|SH/g, 'Ş').replace(/ch/g, 'ç').replace(/Ch|CH/g, 'Ç')
+      .replace(/q/g, 'k').replace(/Q/g, 'K').replace(/x/g, 'h').replace(/X/g, 'H').replace(/j/g, 'c').replace(/J/g, 'C').replace(APO, '');
+  }
+  function uzToCyr(t) {
+    const pairs = [[/o[ʻʼ’‘`´']/g, 'о'], [/O[ʻʼ’‘`´']/g, 'О'], [/g[ʻʼ’‘`´']/g, 'г'], [/G[ʻʼ’‘`´']/g, 'Г'], [/sh/gi, 'ш'], [/ch/gi, 'ч'], [/ng/g, 'нг'],
+      [/ya/gi, 'я'], [/yo/gi, 'ё'], [/yu/gi, 'ю'], [/ye/gi, 'е'], [/\be/g, 'э'], [/\bE/g, 'Э'], [/ts/g, 'ц']];
+    pairs.forEach(([r, v]) => { t = t.replace(r, v); });
+    const m = { a: 'а', b: 'б', d: 'д', e: 'е', f: 'ф', g: 'г', h: 'х', i: 'и', j: 'дж', k: 'к', l: 'л', m: 'м', n: 'н', o: 'о', p: 'п', q: 'к', r: 'р', s: 'с', t: 'т', u: 'у', v: 'в', x: 'х', y: 'й', z: 'з' };
+    return t.replace(APO, '').replace(/[a-zA-Z]/g, ch => { const lo = ch.toLowerCase(), c = m[lo] || ch; return ch === lo ? c : c.charAt(0).toUpperCase() + c.slice(1); });
+  }
+  // Mos ovoz va matnni o'girish usuli
+  function plan(lang) {
+    const p = (lang || 'uz').slice(0, 2).toLowerCase();
+    let v = byLang(p); if (v) return { v, conv: x => x };
+    if (p === 'uz') {
+      v = byLang('tr'); if (v) return { v, conv: uzToTr };
+      v = byLang('ru'); if (v) return { v, conv: uzToCyr };
+    }
+    return null;
+  }
+  function findVoice(lang) { const r = plan(lang); return r ? r.v : null; }
+
+  const idle = () => new Promise(res => { const t0 = Date.now(); const h = setInterval(() => { if (!speechSynthesis.speaking || Date.now() - t0 > 3500) { clearInterval(h); res(); } }, 100); });
+  function speak(text, lang, rate = 0.85, queue = false) {
+    return voicesReady().then(async () => {
+      if (queue && 'speechSynthesis' in window && speechSynthesis.speaking) await idle();
+      const pl = plan(lang);
+      if (!pl) return false;
+      session('playback');
+      return new Promise(res => {
+        const u = new SpeechSynthesisUtterance(pl.conv(text));
+        u.voice = pl.v; u.lang = pl.v.lang; u.rate = rate; u.pitch = 1.1; u.volume = Math.max(0.3, SN.store.db.settings.volume);
+        let done = false; const fin = () => { if (!done) { done = true; res(true); } };
+        u.onend = fin; u.onerror = fin; speechSynthesis.cancel(); speechSynthesis.speak(u);
+        setTimeout(fin, 1500 + text.length * 160);
+      });
+    });
+  }
+
+  function playBlob(blob) {
+    session('playback');
+    return new Promise(res => {
+      const url = URL.createObjectURL(blob), a = new Audio(url);
+      let done = false; const fin = () => { if (!done) { done = true; clearTimeout(h); URL.revokeObjectURL(url); res(); } };
+      let h = setTimeout(fin, 8000);
+      a.volume = Math.max(0.3, SN.store.db.settings.volume); a.onended = fin; a.onerror = fin;
+      a.onloadedmetadata = () => { if (isFinite(a.duration)) { clearTimeout(h); h = setTimeout(fin, a.duration * 1000 + 700); } };
+      a.play().catch(fin);
+    });
+  }
+
+  async function say(text, key, lang, queue) {
+    // 1) logoped/ota-ona yozib qo'ygan namuna, 2) telefon ovozi (o'zbek, turk yoki rus)
+    if (key) { const blob = await SN.rec.get(key); if (blob) { await playBlob(blob); return true; } }
+    return speak(text, lang, 0.85, queue);
+  }
+  // Qisqa maqtov va dalda (ovozli yordamchi)
+  const PRAISE = { uz: ['Barakalla!', "Zo'r!", 'Ajoyib!', 'Qoyil!', 'Juda yaxshi!'], ru: ['Молодец!', 'Отлично!', 'Здорово!', 'Умница!', 'Очень хорошо!'] };
+  const AGAIN = { uz: ["Yana bir bor urinib ko'r!", 'Yana bir marta!'], ru: ['Попробуй ещё раз!', 'Ещё разок!'] };
+  function helper(kind) {
+    if (!SN.store.db.settings.voiceHelp || !SN.store.db.settings.audio) return;
+    const c = SN.store.child(), l = (c && c.lang) || SN.lang(), list = (kind === 'good' ? PRAISE : AGAIN)[l] || PRAISE.uz;
+    speak(list[Math.floor(Math.random() * list.length)], l === 'ru' ? 'ru-RU' : 'uz-UZ', 0.95);
+  }
+
   async function hasSample(key, lang) { return !!(await SN.rec.get(key)) || !!findVoice(lang); }
 
   /* ---- Yozib olish ---- */
@@ -201,12 +261,63 @@
     });
   }
 
+  /* ---- Bolaning ovozini eshitish (internetsiz) ----
+     Ovoz boshlanishini kutadi, gapirib bo'lgach (jimlik) to'xtaydi va yozuvni qaytaradi. */
+  async function capture({ maxWait = 6000, maxLen = 5000, silence = 800, onLevel } = {}) {
+    session('play-and-record');
+    const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    const c = ac(); if (c.state === 'suspended') await c.resume().catch(() => {});
+    const node = c.createMediaStreamSource(s), an = c.createAnalyser(); an.fftSize = 1024; node.connect(an);
+    const buf = new Float32Array(an.fftSize);
+    const types = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/ogg'];
+    const mime = window.MediaRecorder && types.find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t));
+    let mr = null; const chunks = [];
+    try { mr = new MediaRecorder(s, mime ? { mimeType: mime } : undefined); mr.ondataavailable = e => e.data && e.data.size && chunks.push(e.data); mr.start(100); } catch (e) { mr = null; }
+    const t0 = performance.now(); let base = [], thr = 0.02, onset = 0, last = 0, peak = 0;
+    await new Promise(res => {
+      const h = setInterval(() => {
+        an.getFloatTimeDomainData(buf); let sum = 0; for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+        const rms = Math.sqrt(sum / buf.length), now = performance.now() - t0;
+        if (now < 300) { base.push(rms); return; }
+        if (base && base.length) { base.sort((a, b) => a - b); thr = Math.max(0.012, Math.min(0.08, base[Math.floor(base.length / 2)] * 3)); base = null; }
+        const lvl = Math.max(0, Math.min(1, (20 * Math.log10(rms + 1e-9) + 60) / 50));
+        onLevel && onLevel(lvl, rms > thr);
+        if (rms > thr) { if (!onset) onset = now; last = now; peak = Math.max(peak, rms); }
+        if ((onset && now - last > silence) || (onset && now - onset > maxLen) || (!onset && now > maxWait)) { clearInterval(h); res(); }
+      }, 30);
+    });
+    const dur = onset ? (last - onset) / 1000 : 0;
+    let blob = null;
+    if (mr) { blob = await new Promise(res => { mr.onstop = () => res(new Blob(chunks, { type: mr.mimeType || 'audio/webm' })); try { mr.stop(); } catch (e) { res(null); } }); }
+    s.getTracks().forEach(t => t.stop()); node.disconnect(); session('playback');
+    return { voice: !!onset && dur > 0.15, dur, peak, blob };
+  }
+
+  // Avval brauzerning nutq tanishi (bo'lsa), ishlamasa – ovozni eshitib, yozib olish
+  const asrBroken = {};
+  const FATAL = ['language-not-supported', 'service-not-allowed', 'not-allowed', 'network', 'audio-capture', 'bad-grammar'];
+  async function listen(target, lang = 'uz-UZ', threshold = 0.8, onLevel) {
+    if (target && recognitionAvailable() && !asrBroken[lang]) {
+      const r = await recognize(target, lang, threshold);
+      if (r.supported && !r.error) return Object.assign({ mode: 'asr', voice: true }, r);
+      if (!r.supported || FATAL.includes(r.error)) asrBroken[lang] = true;
+      else return { mode: 'asr', voice: false, error: r.error };
+    }
+    try { return Object.assign({ mode: 'vad' }, await capture({ onLevel })); }
+    catch (e) { return { mode: 'vad', voice: false, error: 'mic', message: e.message }; }
+  }
+
   SN.audio = {
-    findVoice,
-    start, stop, calibrate, tone, say, hasSample, record, recognize, recognitionAvailable,
+    findVoice, speak, say, helper, playBlob, capture, listen, session, voicesReady,
+    start, stop, calibrate, tone, hasSample, record, recognize, recognitionAvailable,
     on(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     get running() { return running; },
     get noiseFloor() { return noiseFloor; },
-    unlock: ac
+    unlock() {
+      const c = ac(); session('playback');
+      // iPhone: birinchi gapirish foydalanuvchi bosishi ichida bo'lishi kerak – jim gap bilan ochib qo'yamiz
+      try { if (!unlocked && 'speechSynthesis' in window) { unlocked = true; const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } } catch (e) {}
+      return c;
+    }
   };
 })();
