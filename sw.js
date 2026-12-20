@@ -1,16 +1,23 @@
-/* Oflayn kesh: barcha fayllar birinchi ochilishda saqlanadi */
-const CACHE = 'sensor-nutq-v3';
+/* Oflayn kesh. Avval internetdan yangi versiya olinadi; internet bo'lmasa saqlangan nusxa ishlatiladi. */
+const CACHE = 'sensor-nutq-v4';
 const FILES = ['./', 'index.html', 'manifest.json', 'css/style.css', 'js/i18n.js', 'js/data.js', 'js/data_ru.js', 'js/common.js', 'js/store.js', 'js/audio.js',
   'js/feedback.js', 'js/games.js', 'js/tools.js', 'js/lexicon.js', 'js/app.js', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
-self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))));
+  self.skipWaiting();
+});
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))));
-  self.clients.claim();
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k))))
+    .then(() => self.clients.claim())
+    // eski versiyada ochiq turgan sahifalarni yangi versiyaga qayta yuklash
+    .then(() => self.clients.matchAll({ type: 'window' })).then(cs => cs.forEach(c => c.navigate(c.url).catch(() => {}))));
 });
 self.addEventListener('fetch', e => {
-  if (e.request.method !== 'GET') return;
-  e.respondWith(caches.match(e.request, { ignoreSearch: true }).then(r => r || fetch(e.request).then(resp => {
-    if (resp.ok && new URL(e.request.url).origin === location.origin) { const cp = resp.clone(); caches.open(CACHE).then(c => c.put(e.request, cp)); }
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const same = new URL(req.url).origin === location.origin;
+  e.respondWith(fetch(same ? new Request(req, { cache: 'no-cache' }) : req).then(resp => {
+    if (resp.ok && same) { const cp = resp.clone(); caches.open(CACHE).then(c => c.put(req, cp)); }
     return resp;
-  }).catch(() => caches.match('index.html'))));
+  }).catch(() => caches.match(req, { ignoreSearch: true }).then(r => r || (req.mode === 'navigate' ? caches.match('index.html') : Response.error()))));
 });

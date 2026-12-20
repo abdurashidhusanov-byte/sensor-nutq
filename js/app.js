@@ -718,5 +718,11 @@
   st.db.children.forEach(c => { if (!c.ageGroup) c.ageGroup = SN.ageFromYears(c.age || 5); if (!c.lang) c.lang = 'uz'; if (!c.disorders) c.disorders = []; });
   render();
 
-  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    const had = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+    // yangi versiya o'rnatilganda sahifani bir marta avtomatik yangilash
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !reloaded) { reloaded = true; location.reload(); } });
+  }
 })();
